@@ -6,18 +6,36 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 
-import j2html.tags.InlineStaticResource;
 import j2html.utils.CSSMin;
 import j2html.utils.JSMin;
-import lombok.extern.slf4j.Slf4j;
 
-@Slf4j
 public class ResourcesExtractor {
+
+    static InputStream getResourceAsStream(final String name) throws IOException {
+        final URL resource = ResourcesExtractor.class.getResource(name);
+        if (resource == null) {
+            throw new IOException("Resource not found: " + name);
+        }
+        final URLConnection connection = resource.openConnection();
+        // A cached JarURLConnection can outlive a class loader and become invalid when that loader is closed,
+        // for example when running with classLoaderIsolation() in Gradle.
+        connection.setUseCaches(false);
+        return connection.getInputStream();
+    }
+
+    static String getResourceAsString(final String name) {
+        try (final InputStream inputStream = getResourceAsStream(name)) {
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (final IOException e) {
+            throw new IllegalStateException("Could not read resource: " + name, e);
+        }
+    }
 
     public static String createResourcesIfRequired(final File reportDir) throws IOException {
         final String resourcesDirName = "resources-" + ResourcesExtractor.class.getPackage().getImplementationVersion();
@@ -46,7 +64,7 @@ public class ResourcesExtractor {
     }
 
     private static void copyLocalResource(final File targetDir, final String name) throws IOException {
-        String content = InlineStaticResource.getFileAsString("/report/" + name);
+        String content = getResourceAsString("/report/" + name);
         if (name.endsWith(".css")) {
             content = CSSMin.compressCss(content);
         } else if (name.endsWith(".js")) {
@@ -56,9 +74,9 @@ public class ResourcesExtractor {
     }
 
     private static void copyLibResource(final File targetDir, final String name) throws IOException {
-        final URLConnection connection = ResourcesExtractor.class.getResource("/libs/" + name).openConnection();
-        connection.setUseCaches(false);
-        copy(connection.getInputStream(), targetDir, name);
+        try (final InputStream inputStream = getResourceAsStream("/libs/" + name)) {
+            copy(inputStream, targetDir, name);
+        }
     }
 
     private static void copy(final InputStream inputStream, final File targetDir, final String name) throws IOException {
