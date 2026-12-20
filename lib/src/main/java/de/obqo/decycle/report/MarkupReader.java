@@ -1,7 +1,7 @@
 package de.obqo.decycle.report;
 
+import static de.obqo.decycle.report.ResourcesExtractor.getResourceAsString;
 import static j2html.TagCreator.rawHtml;
-import static j2html.tags.InlineStaticResource.getFileAsString;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -12,17 +12,17 @@ import j2html.tags.DomContent;
 class MarkupReader {
 
     static DomContent rawHtmlWithInlineFile(final String path) {
-        final String contentAsString = getFileAsString(path);
+        final String contentAsString = getResourceAsString(path);
         return rawHtml(contentAsString);
     }
 
     static DomContent rawHtmlWithInlineFile_min(final String path) {
-        final String contentAsString = getFileAsString(path);
+        final String contentAsString = getResourceAsString(path);
         return rawHtml(minifyMarkup(contentAsString));
     }
 
     static String base64FromFile_min(final String path) {
-        final String contentAsString = getFileAsString(path);
+        final String contentAsString = getResourceAsString(path);
         return Base64.getEncoder().encodeToString(minifyMarkup(contentAsString).getBytes(StandardCharsets.UTF_8));
     }
 
