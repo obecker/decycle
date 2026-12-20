@@ -1,8 +1,9 @@
 package de.obqo.decycle.report;
 
+import static java.lang.ClassLoader.getPlatformClassLoader;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -13,36 +14,30 @@ import java.net.URLStreamHandler;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import j2html.utils.JSMin;
-
 class ResourcesExtractorTest {
 
     @Test
-    void shouldCopyLocalResourceAfterAnotherClassLoaderCloses(@TempDir final Path tempDir) throws Exception {
-        final String resourceName = "report/custom.js";
+    void shouldReadResourceAfterAnotherClassLoaderCloses(@TempDir final Path tempDir) throws Exception {
+        final String resourcePath = "report/custom.js";
+        final String resourceName = "/" + resourcePath;
         final String javascript = "var answer = 42;";
         final Path jar = tempDir.resolve("resources.jar");
-        createJar(jar, resourceName, javascript);
+        createJar(jar, resourcePath, javascript);
 
         final URL jarUrl = jar.toUri().toURL();
-        final URL j2htmlUrl = JSMin.class.getProtectionDomain().getCodeSource().getLocation();
-        final AtomicBoolean firstLoaderClosed = new AtomicBoolean();
-        try (final URLClassLoader firstLoader = new URLClassLoader(new URL[] {jarUrl}, ClassLoader.getPlatformClassLoader());
-                final InputStream cachedStream = Objects.requireNonNull(firstLoader.getResourceAsStream(resourceName));
-                final URLClassLoader extractorLoader = new URLClassLoader(
-                        new URL[] {jarUrl, j2htmlUrl}, ClassLoader.getPlatformClassLoader()) {
+        try (final URLClassLoader firstLoader = new URLClassLoader(new URL[] { jarUrl }, getPlatformClassLoader());
+             final InputStream cachedStream = requireNonNull(firstLoader.getResourceAsStream(resourcePath));
+             final URLClassLoader resourceLoader = new URLClassLoader(new URL[] { jarUrl }, getPlatformClassLoader()) {
                     @Override
                     public URL getResource(final String name) {
                         final URL resource = super.getResource(name);
-                        if (!resourceName.equals(name) || resource == null) {
+                        if (!resourcePath.equals(name) || resource == null) {
                             return resource;
                         }
                         try {
@@ -62,7 +57,6 @@ class ResourcesExtractorTest {
                                             try {
                                                 // Close the other loader after opening the stream, but before reading it.
                                                 firstLoader.close();
-                                                firstLoaderClosed.set(true);
                                             } catch (final IOException e) {
                                                 stream.close();
                                                 throw e;
@@ -77,20 +71,19 @@ class ResourcesExtractorTest {
                         }
                     }
                 }) {
-            final Class<?> extractor = extractorLoader.loadClass(ResourcesExtractor.class.getName());
-            final Method copy = extractor.getDeclaredMethod("copyLocalResource", File.class, String.class);
-            copy.setAccessible(true);
-            copy.invoke(null, tempDir.toFile(), "custom.js");
+            final Class<?> extractor = resourceLoader.loadClass(ResourcesExtractor.class.getName());
+            final Method getResourceAsString = extractor.getDeclaredMethod("getResourceAsString", String.class);
+            getResourceAsString.setAccessible(true);
 
-            assertThat(firstLoaderClosed).isTrue();
-            assertThat(Files.readString(tempDir.resolve("custom.js"))).isEqualTo("var answer=42;");
+            assertThat(getResourceAsString.invoke(null, resourceName)).isEqualTo(javascript);
         }
     }
 
-    private static void createJar(final Path jar, final String resourceName, final String javascript) throws IOException {
+    private static void createJar(final Path jar, final String resourceName, final String javascript)
+            throws IOException {
         try (final JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar));
-                final InputStream extractor = Objects.requireNonNull(
-                        ResourcesExtractor.class.getResourceAsStream("ResourcesExtractor.class"))) {
+             final InputStream extractor = requireNonNull(
+                     ResourcesExtractor.class.getResourceAsStream("ResourcesExtractor.class"))) {
             out.putNextEntry(new JarEntry(ResourcesExtractor.class.getName().replace('.', '/') + ".class"));
             extractor.transferTo(out);
             out.closeEntry();
