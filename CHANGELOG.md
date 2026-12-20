@@ -4,6 +4,12 @@
   - Decycle now requires Java 17 (previously Java 11), the Gradle plugin requires Gradle 7.3 (previously Gradle 5.6).
   - Gradle Plugin: use lazy configuration for the decycle task
 
+## [1.2.9](https://github.com/obecker/decycle/compare/v1.2.8...v1.2.9) – 2026-12-20
+  - Fix remaining "Stream closed" exceptions ([#243](https://github.com/obecker/decycle/issues/243))
+  - Several dependency updates
+    * maven-core 3.10.1 → 3.10.3
+    * jquery 4.0.0 → 4.1.0
+
 ## [1.2.8](https://github.com/obecker/decycle/compare/v1.2.7...v1.2.8) – 2026-11-22
   - Improve the HTML report when there are multiple cycles (consistent order, layout tweaks). 
     Also, the number of violating edges is now displayed in the report for each cycle.
