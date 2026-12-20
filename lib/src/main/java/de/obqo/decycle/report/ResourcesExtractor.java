@@ -17,6 +17,26 @@ import j2html.utils.JSMin;
 
 public class ResourcesExtractor {
 
+    static InputStream getResourceAsStream(final String name) throws IOException {
+        final URL resource = ResourcesExtractor.class.getResource(name);
+        if (resource == null) {
+            throw new IOException("Resource not found: " + name);
+        }
+        final URLConnection connection = resource.openConnection();
+        // A cached JarURLConnection can outlive a class loader and become invalid when that loader is closed,
+        // for example when running with classLoaderIsolation() in Gradle.
+        connection.setUseCaches(false);
+        return connection.getInputStream();
+    }
+
+    static String getResourceAsString(final String name) {
+        try (final InputStream inputStream = getResourceAsStream(name)) {
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (final IOException e) {
+            throw new IllegalStateException("Could not read resource: " + name, e);
+        }
+    }
+
     public static String createResourcesIfRequired(final File reportDir) throws IOException {
         final String resourcesDirName = "resources-" + ResourcesExtractor.class.getPackage().getImplementationVersion();
         final File resourcesDir = new File(reportDir, resourcesDirName);
@@ -44,31 +64,19 @@ public class ResourcesExtractor {
     }
 
     private static void copyLocalResource(final File targetDir, final String name) throws IOException {
-        try (final InputStream inputStream = getResourceStream("/report/" + name)) {
-            String content = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-            if (name.endsWith(".css")) {
-                content = CSSMin.compressCss(content);
-            } else if (name.endsWith(".js")) {
-                content = JSMin.compressJs(content);
-            }
-            copy(new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)), targetDir, name);
+        String content = getResourceAsString("/report/" + name);
+        if (name.endsWith(".css")) {
+            content = CSSMin.compressCss(content);
+        } else if (name.endsWith(".js")) {
+            content = JSMin.compressJs(content);
         }
+        copy(new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)), targetDir, name);
     }
 
     private static void copyLibResource(final File targetDir, final String name) throws IOException {
-        try (final InputStream inputStream = getResourceStream("/libs/" + name)) {
+        try (final InputStream inputStream = getResourceAsStream("/libs/" + name)) {
             copy(inputStream, targetDir, name);
         }
-    }
-
-    private static InputStream getResourceStream(final String name) throws IOException {
-        final URL resource = ResourcesExtractor.class.getResource(name);
-        if (resource == null) { // Must not happen
-            throw new IOException("Resource not found: " + name);
-        }
-        final URLConnection connection = resource.openConnection();
-        connection.setUseCaches(false);
-        return connection.getInputStream();
     }
 
     private static void copy(final InputStream inputStream, final File targetDir, final String name) throws IOException {
